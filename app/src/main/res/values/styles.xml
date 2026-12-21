@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name" translatable="false">My Decimal Clock</string>
+    <color name="ink">#091721</color>
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">#61E5D2</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
