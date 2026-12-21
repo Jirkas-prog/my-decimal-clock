@@ -1,0 +1,5 @@
+<resources>
+    <string name="provider_digital">My Decimal Clock · Digital</string>
+    <string name="provider_decimal">My Decimal Clock · Decimal dial</string>
+    <string name="provider_dual">My Decimal Clock · Dual dials</string>
+</resources>

@@ -29,6 +29,7 @@ public final class LiveService extends Service {
     private final Handler timer = new Handler(Looper.getMainLooper());
     private boolean registered;
     private boolean notificationCs;
+    private ClockWidget.Session session;
 
     public static boolean running(Context context) {
         return requested;
@@ -61,20 +62,23 @@ public final class LiveService extends Service {
         @Override public void run() {
             timer.removeCallbacks(this);
             if (!active() || !getSystemService(PowerManager.class).isInteractive()) return;
+            if (session == null) session = new ClockWidget.Session(LiveService.this);
             long uptime = SystemClock.uptimeMillis();
             DecimalTime time = ClockWidget.now(LiveService.this);
-            if (!ClockWidget.tick(LiveService.this, time)) {
+            long next = session.update(time, true);
+            if (next == 0) {
                 requested = false;
                 stopSelf();
                 return;
             }
             // Anchor to the sampled wall clock, not the previous callback or render duration.
-            timer.postAtTime(this, uptime + time.delayMillis());
+            timer.postAtTime(this, uptime + next);
         }
     };
 
     private final BroadcastReceiver display = new BroadcastReceiver() {
         @Override public void onReceive(Context c, Intent i) {
+            session = null;
             if (Intent.ACTION_SCREEN_OFF.equals(i.getAction())) timer.removeCallbacks(tick);
             else tick.run();
         }
@@ -86,6 +90,7 @@ public final class LiveService extends Service {
         if (service.notificationCs != Prefs.cs(service)) {
             service.getSystemService(NotificationManager.class).notify(NOTICE, service.notification());
         }
+        service.session = null;
         service.tick.run();
         return true;
     }
@@ -149,6 +154,7 @@ public final class LiveService extends Service {
         }
         requested = true;
         instance = this;
+        session = null;
         tick.run();
         return START_STICKY;
     }

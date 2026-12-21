@@ -32,16 +32,6 @@ public final class MainActivity extends Activity {
             immersive(true);
     };
     private final Runnable widgetCheck=()->{ if(resumed && sheetId==3 && sheet!=null) widgetPanel(); };
-    private TextView widgetSample;
-    private final Runnable previewTick=new Runnable(){
-        @Override public void run(){
-            if(!resumed || widgetSample==null || sheetId!=3)return;
-            DecimalTime t=ClockWidget.now(MainActivity.this);
-            widgetSample.setText(t.decimalText());
-            widgetSample.postDelayed(this,t.delayMillis());
-        }
-    };
-
     private String tr(String cz,String en){ return cs?cz:en; }
     private int dp(float v){return Math.round(v*scale);}
     private LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w,h);}
@@ -141,7 +131,6 @@ public final class MainActivity extends Activity {
         if(open==1)chooseLanguage();else if(open==2)settings();else if(open==3)widgetPanel();else if(open==4)explain();
     }
     @Override public void onPause(){
-        if(widgetSample!=null)widgetSample.removeCallbacks(previewTick);
         resumed=false;root.removeCallbacks(dimTools);root.removeCallbacks(widgetCheck);face.running(false);super.onPause();
     }
     @Override public void onResume(){
@@ -233,7 +222,7 @@ public final class MainActivity extends Activity {
             head.addView(twin,lp(dp(49),dp(48)));
             head.addView(symbol(2,tr("Celá obrazovka","Full screen"),()->immersive(true)),lp(dp(48),dp(48)));
         }
-        head.addView(symbol(1,tr("Widget na plochu","Home screen widget"),this::widgetPanel),lp(dp(48),dp(48)));
+        head.addView(symbol(1,tr("Widgety na plochu","Home screen widgets"),this::widgetPanel),lp(dp(48),dp(48)));
         head.addView(symbol(0,tr("Nastavení","Settings"),this::settings),lp(dp(48),dp(48)));
         face=new ClockCanvas(this);face.compare=both;face.mode=mode;face.sweep=sweep;face.preview=preview;
         root.addView(face,new LinearLayout.LayoutParams(FILL,0,1));
@@ -262,7 +251,6 @@ public final class MainActivity extends Activity {
         setContentView(root);setAwake();immersive(full);face.running(resumed);
     }
     private void closePanel(){
-        if(widgetSample!=null){widgetSample.removeCallbacks(previewTick);widgetSample=null;}
         if(sheet!=null)sheet.dismiss();
     }
     private LinearLayout panel(int id,String title,boolean closeable){
@@ -284,7 +272,6 @@ public final class MainActivity extends Activity {
         Window window=dialog.getWindow();window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));window.setDimAmount(.65f);
         dialog.setOnDismissListener(ignore->{
             if(sheet==dialog){
-                if(widgetSample!=null){widgetSample.removeCallbacks(previewTick);widgetSample=null;}
                 sheet=null;sheetId=0;scheduleHide();
             }
         });
@@ -335,15 +322,13 @@ public final class MainActivity extends Activity {
         sw.setOnCheckedChangeListener((btn,on)->{prefs.edit().putBoolean(key,on).apply();apply.run();});
         parent.addView(sw,lp(FILL,WRAP));
     }
-    private void dayLength(LinearLayout parent){
-        heading(parent,tr("HODIN ZA DEN","HOURS PER DAY"));
+    private void scaleChoice(LinearLayout parent,String key,String firstLabel,String secondLabel){
         LinearLayout row=box(false);
-        boolean ten=Prefs.tenHours(this);
         for(boolean choice:new boolean[]{false,true}){
-            boolean selected=ten==choice;
-            TextView t=button(choice?"10 h":"100 h",selected?GOLD:0xff23404b,selected?INK:TEXT,()->{
-                if(Prefs.tenHours(this)==choice)return;
-                prefs.edit().putBoolean("tenHours",choice).apply();
+            boolean selected=prefs.getBoolean(key,false)==choice;
+            TextView t=button(choice?secondLabel:firstLabel,selected?GOLD:0xff23404b,selected?INK:TEXT,()->{
+                if(prefs.getBoolean(key,false)==choice)return;
+                prefs.edit().putBoolean(key,choice).apply();
                 ClockWidget.refresh(this);
                 build();
                 settings();
@@ -353,19 +338,29 @@ public final class MainActivity extends Activity {
             row.addView(t,spec);
         }
         parent.addView(row,lp(FILL,WRAP));
-        paragraph(parent,ten
-                ?tr("Poledne je 5:0:0. Jedna dekadická vteřina trvá 86,4 s.","Noon is 5:0:0. One decimal second lasts 86.4 s.")
-                :tr("Poledne je 50:0:0. Jedna dekadická vteřina trvá 8,64 s.","Noon is 50:0:0. One decimal second lasts 8.64 s."));
     }
     private void settings(){
         LinearLayout l=panel(2,tr("Nastavení","Settings"),true);
-        dayLength(l);
+        boolean ten=Prefs.tenHours(this);
+        heading(l,tr("HODIN ZA DEN","HOURS PER DAY"));
+        scaleChoice(l,"tenHours","100 h","10 h");
+        paragraph(l,ten
+                ?tr("Poledne je 5:0:0. Jedna dekadická vteřina trvá 86,4 s.","Noon is 5:0:0. One decimal second lasts 86.4 s.")
+                :tr("Poledne je 50:0:0. Jedna dekadická vteřina trvá 8,64 s.","Noon is 50:0:0. One decimal second lasts 8.64 s."));
+        heading(l,tr("JEDNA OTÁČKA MALÉ RUČIČKY","ONE TURN OF THE HOUR HAND"));
+        scaleChoice(l,"halfDay",tr("Celý den","Full day")+(ten?" · 10 h":" · 100 h"),
+                tr("Půlden","Half day")+(ten?" · 5 h":" · 50 h"));
+        paragraph(l,Prefs.halfDay(this)
+                ?tr("Malá ručička oběhne ciferník dvakrát denně. V poledne míří znovu nahoru.",
+                    "The hour hand turns twice a day. At noon it points straight up again.")
+                :tr("Malá ručička oběhne ciferník jednou denně. V poledne míří dolů.",
+                    "The hour hand turns once a day. At noon it points straight down."));
         heading(l,tr("ZOBRAZENÍ","DISPLAY"));
         option(l,tr("Porovnat oba časy","Compare both clocks"),"compare",both,()->{both=!both;build();});
         option(l,tr("Plynulý pohyb ručiček","Smooth hand movement"),"sweep",sweep,()->{sweep=!sweep;face.sweep=sweep;face.reset();});
         option(l,tr("Nechat displej zapnutý","Keep screen on"),"awake",awake,()->{awake=!awake;setAwake();});
         heading(l,tr("JAZYK","LANGUAGE"));lang(l);
-        row(l,tr("Widget na plochu","Home screen widget"),false,this::widgetPanel);
+        row(l,tr("Widgety na plochu","Home screen widgets"),false,this::widgetPanel);
         row(l,tr("Jak se čas počítá","How the clock works"),false,this::explain);
         row(l,tr("Vyzkoušet jiný čas","Try a different time"),false,this::pickTime);
         paragraph(l,tr("Klepnutím na hodiny skryjete ovládání. Tahem do strany změníte zobrazení.",
@@ -384,7 +379,11 @@ public final class MainActivity extends Activity {
         else paragraph(l,tr("1 den = 100 hodin\n1 hodina = 10 minut = 14 min 24 s\n1 minuta = 10 vteřin = 86,4 s\n1 vteřina = 8,64 běžné sekundy",
                 "1 day = 100 hours\n1 hour = 10 minutes = 14 min 24 s\n1 minute = 10 seconds = 86.4 s\n1 second = 8.64 standard seconds"));
         heading(l,tr("JAK ČÍST CIFERNÍK","READING THE DIAL"));
-        if(ten)paragraph(l,tr("Všechny tři ručičky používají stupnici 0–9. Krátká zlatá ukazuje hodiny, bílá minuty a tyrkysová vteřiny. Oblouk ukazuje uplynulou část dne.",
+        if(Prefs.halfDay(this)){
+            String range=ten?"0–4":"00–49";
+            paragraph(l,tr("Zlatá ručička oběhne stupnici "+range+" dvakrát za den. Od poledne k odečtené hodině přičtěte "+(ten?5:50)+". Bílá ukazuje minuty a tyrkysová vteřiny na vnitřní stupnici 0–9. Oblouk i číslice stále ukazují celý den.",
+                    "The gold hand goes around the "+range+" scale twice a day. From noon, add "+(ten?5:50)+" to the hour. Read the white minute hand and turquoise second hand on the inner 0–9 scale. The rim and the digital time still track the full day."));
+        }else if(ten)paragraph(l,tr("Všechny tři ručičky používají stupnici 0–9. Krátká zlatá ukazuje hodiny, bílá minuty a tyrkysová vteřiny. Oblouk ukazuje uplynulou část dne.",
                 "All three hands use the same 0–9 scale. The short gold hand shows hours, the white hand minutes and the turquoise hand seconds. The rim shows the fraction of the day that has elapsed."));
         else paragraph(l,tr("Krátká zlatá ručička ukazuje hodiny na vnější stupnici 00–99. Bílá ukazuje minuty a tyrkysová vteřiny na vnitřní stupnici 0–9. Oblouk na okraji ukazuje uplynulou část dne.",
             "Read the short gold hand against the outer scale from 00 to 99. Read the white minute hand and turquoise second hand against the inner scale from 0 to 9. The rim shows the fraction of the day that has elapsed."));
@@ -405,25 +404,50 @@ public final class MainActivity extends Activity {
         picker.setOnDismissListener(dialog->scheduleHide());
         picker.show();
     }
-    private void widgetPanel(){
-        LinearLayout l=panel(3,tr("Widget na plochu","Home screen widget"),true);
-        boolean installed=ClockWidget.installed(this), live=LiveService.running(this);
-        TextView sample=text(ClockWidget.now(this).decimalText(),41,GOLD,true);
-        widgetSample=sample;
-        sample.setGravity(Gravity.CENTER);sample.setBackground(shape(INK,19));
-        LinearLayout.LayoutParams ex=lp(FILL,dp(89));ex.topMargin=dp(9);l.addView(sample,ex);
-        previewTick.run();
-        if(!installed){
-            paragraph(l,tr("Přidejte widget na plochu telefonu. Potom na něj klepněte a zapněte živý čas.",
-                    "Add the widget to your home screen. Then tap the widget and enable live time."));
+    private void widgetChoice(LinearLayout parent,Class<? extends ClockWidget> type,String name,DecimalTime time,boolean pin){
+        LinearLayout row=box(false);
+        row.setPadding(dp(9),dp(7),dp(12),dp(7));
+        row.setBackground(pin?tap(0xff203d4a,16):shape(0xff203d4a,16));
+        LinearLayout preview=box(false);
+        if(type==ClockWidget.class){
+            TextView digits=text(time.decimalText(),18,GOLD,true);
+            digits.setGravity(Gravity.CENTER);preview.addView(digits,lp(FILL,WRAP));
+        }else{
+            boolean dual=type==DualWidget.class;
+            int size=dp(dual?42:54);
+            for(int i=0;i<(dual?2:1);i++){
+                ImageView dial=new ImageView(this);
+                dial.setImageBitmap(DialRenderer.widget(time,i==0,Prefs.halfDay(this),size));
+                preview.addView(dial,lp(size,size));
+            }
         }
-        if(canPin())row(l,installed?tr("Přidat další widget","Add another widget"):tr("Přidat na plochu","Add to home screen"),!installed,this::pin);
-        else paragraph(l,tr("Podržte volné místo na ploše, otevřete Widgety a přetáhněte My Decimal Clock na plochu.",
-            "Long-press a blank area on your home screen, open Widgets, then drag My Decimal Clock onto your home screen."));
+        row.addView(preview,lp(dp(84),dp(54)));
+        TextView label=text(name,15,TEXT,true);label.setPadding(dp(10),0,dp(5),0);
+        row.addView(label,share(WRAP));
+        if(pin){
+            row.addView(text("+",24,TEAL,false),lp(WRAP,WRAP));
+            row.setContentDescription(tr("Přidat na plochu, ","Add to home screen, ")+name);
+            action(row,()->pin(type));
+        }
+        LinearLayout.LayoutParams spec=lp(FILL,WRAP);spec.topMargin=dp(8);
+        parent.addView(row,spec);
+    }
+    private void widgetPanel(){
+        LinearLayout l=panel(3,tr("Widgety na plochu","Home screen widgets"),true);
+        boolean installed=ClockWidget.installed(this), live=LiveService.running(this);
+        boolean pin=canPin();
+        DecimalTime time=ClockWidget.now(this);
+        if(!pin)paragraph(l,tr("Podržte volné místo na ploše, otevřete Widgety a vyberte si z nabídky My Decimal Clock.",
+                "Long-press a blank area on your home screen, open Widgets and choose a My Decimal Clock widget."));
+        widgetChoice(l,DecimalWidget.class,tr("Dekadický ciferník","Decimal dial"),time,pin);
+        widgetChoice(l,DualWidget.class,tr("Dva ciferníky vedle sebe","Two dials side by side"),time,pin);
+        widgetChoice(l,ClockWidget.class,tr("Digitální hodiny","Digital clock"),time,pin);
         heading(l,live?tr("ŽIVÝ ČAS JE ZAPNUTÝ","LIVE TIME IS ON"):tr("ŽIVÝ ČAS","LIVE TIME"));
+        if(!installed)paragraph(l,tr("Po přidání klepněte na widget a zapněte živý čas.",
+                    "Once added, tap the widget to enable live time."));
         String interval=Prefs.tenHours(this)?tr("86,4","86.4"):tr("8,64","8.64");
-        paragraph(l,tr("Při zapnutém displeji se čas mění každých "+interval+" sekundy. Android pro tento režim používá trvalé oznámení. Po zhasnutí displeje se výpočet pozastaví.",
-            "Live time changes every "+interval+" seconds while the display is on. Android uses an ongoing notification. Updates pause when the display turns off."));
+        paragraph(l,tr("Dekadický čas se mění po "+interval+" s. Běžný ciferník se aktualizuje každou sekundu. Živý čas používá trvalé oznámení a při zhasnutém displeji se pozastaví.",
+            "Decimal time updates every "+interval+" seconds. The standard dial updates every second. Live time uses an ongoing notification and pauses when the display is off."));
         if(installed)row(l,live?tr("Vypnout živý čas","Turn off live time"):tr("Zapnout živý čas","Enable live time"),!live,()->{
             if(live){LiveService.stop(this);ClockWidget.refresh(this);widgetPanel();}
             else if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
@@ -436,9 +460,9 @@ public final class MainActivity extends Activity {
     private boolean canPin(){
         return Build.VERSION.SDK_INT>=26 && AppWidgetManager.getInstance(this).isRequestPinAppWidgetSupported();
     }
-    private void pin(){
+    private void pin(Class<? extends ClockWidget> type){
         try{
-            if(canPin() && AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this,ClockWidget.class),null,null)){
+            if(canPin() && AppWidgetManager.getInstance(this).requestPinAppWidget(new ComponentName(this,type),null,null)){
                 root.postDelayed(widgetCheck,1400);return;
             }
         }catch(IllegalStateException|SecurityException ignored){}

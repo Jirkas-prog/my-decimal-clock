@@ -92,9 +92,35 @@ public final class DecimalTimeTest {
         close(ten.handTurns(true, 2), 0.45);
         for (boolean tenHours : new boolean[] {false, true}) {
             rollovers(tenHours, false, 43_200_000, 3_600_000, 60_000);
+            halfDayDials(tenHours);
         }
         rollovers(false, true, 86_400_000, 864_000, 86_400);
         rollovers(true, true, 86_400_000, 8_640_000, 864_000);
+    }
+
+    private static void halfDayDials(boolean tenHours) {
+        long[] samples = {0, 1, 1_075_680, 10_756_800, 21_600_000, 43_199_999,
+                43_200_000, 43_200_001, 53_956_800, 64_800_000, 86_399_999};
+        for (long millis : samples) {
+            DecimalTime t = DecimalTime.fromDayMillis(millis, tenHours);
+            String decimalLabel = t.decimalText();
+            String standardLabel = t.standardText();
+            double fullTurn = millis / 86_400_000.0;
+            double halfTurn = t.handTurns(true, 0, true);
+            check(halfTurn >= 0 && halfTurn < 1, "Half-day hand outside one revolution");
+            close(halfTurn, 2 * fullTurn % 1);
+            close(t.handTurns(true, 0, false), fullTurn);
+            close(t.handTurns(true, 0), fullTurn);
+            for (int hand = 0; hand < 3; hand++) {
+                close(t.handTurns(false, hand, true), t.handTurns(false, hand));
+                if (hand != 0) close(t.handTurns(true, hand, true), t.handTurns(true, hand));
+            }
+            close(t.dayFraction, fullTurn);
+            reading(t, decimalLabel, standardLabel);
+        }
+        DecimalTime noon = DecimalTime.fromDayMillis(43_200_000, tenHours);
+        close(noon.handTurns(true, 0, true), 0);
+        reading(noon, tenHours ? "5:0:0" : "50:0:0", "12:00:00");
     }
 
     private static void rollovers(boolean tenHours, boolean decimal, long... periods) {

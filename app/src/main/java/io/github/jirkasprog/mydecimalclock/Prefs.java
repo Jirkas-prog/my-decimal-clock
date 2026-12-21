@@ -14,5 +14,8 @@ final class Prefs {
     static boolean tenHours(Context c) {
         return get(c).getBoolean("tenHours", false);
     }
+    static boolean halfDay(Context c) {
+        return get(c).getBoolean("halfDay", false);
+    }
     private Prefs() {}
 }

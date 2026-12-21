@@ -78,9 +78,14 @@ public final class DecimalTime {
 
     /** Clockwise turns from the top. Hands 0, 1 and 2 show hours, minutes and seconds. */
     public double handTurns(boolean decimal, int hand) {
+        return handTurns(decimal, hand, false);
+    }
+
+    /** A half-day dial gives the decimal hour hand 50 or 5 hours per revolution. */
+    public double handTurns(boolean decimal, int hand, boolean halfDay) {
         long period;
         switch (hand) {
-            case 0: period = decimal ? DAY_MS : DAY_MS / 2; break;
+            case 0: period = decimal && !halfDay ? DAY_MS : DAY_MS / 2; break;
             case 1: period = decimal ? 100 * tickMillis : 3_600_000L; break;
             case 2: period = decimal ? 10 * tickMillis : 60_000L; break;
             default: throw new IllegalArgumentException("Unknown clock hand");

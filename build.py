@@ -10,8 +10,8 @@ BIN = SDK / "build-tools" / "36.0.0"
 ANDROID = SDK / "platforms" / "android-36" / "android.jar"
 SRC = ROOT / "app" / "src" / "main"
 APP = "io.github.jirkasprog.mydecimalclock"
-VERSION = "1.1.0"
-VERSION_CODE = 2
+VERSION = "1.2.0"
+VERSION_CODE = 3
 OUT = ROOT / "build"
 OUT.mkdir(exist_ok=True)
 WORK = Path(tempfile.mkdtemp(dir=OUT, prefix="apk-"))

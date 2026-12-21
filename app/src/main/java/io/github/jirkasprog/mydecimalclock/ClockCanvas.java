@@ -15,11 +15,8 @@ final class ClockCanvas extends View {
     private static final Typeface MED = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     private static final Typeface REG = Typeface.create("sans-serif", Typeface.NORMAL);
     private static final Typeface NUM = Typeface.create("sans-serif-light", Typeface.NORMAL);
-    private static final String[] DECADES = {"00","10","20","30","40","50","60","70","80","90"};
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
-    private final RectF rect = new RectF();
-    private final Bitmap[] plates = new Bitmap[2];
-    private final Paint image = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final DialRenderer renderer;
     private final SimpleDateFormat dateFormat;
     private final boolean cs, tenHours;
     private final float dp;
@@ -35,6 +32,7 @@ final class ClockCanvas extends View {
         dp = getResources().getDisplayMetrics().density;
         cs = Prefs.cs(context);
         tenHours = Prefs.tenHours(context);
+        renderer = new DialRenderer(tenHours, Prefs.halfDay(context));
         dateFormat = new SimpleDateFormat(cs ? "EEEE d. MMMM" : "EEEE, MMMM d", cs ? new Locale("cs","CZ") : Locale.ENGLISH);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         setClickable(true);
@@ -51,7 +49,6 @@ final class ClockCanvas extends View {
     }
     @Override protected void onDetachedFromWindow() {
         removeCallbacks(tick);
-        plates[0] = plates[1] = null;
         super.onDetachedFromWindow();
     }
     @Override protected void onSizeChanged(int w,int h,int ow,int oh) {
@@ -72,81 +69,6 @@ final class ClockCanvas extends View {
     private void dot(Canvas c, float x, float y, float r, int color) {
         p.setShader(null);p.setColor(color);p.setStyle(Paint.Style.FILL);c.drawCircle(x,y,r,p);
     }
-    private void ring(Canvas c,float r,float w,int color) {
-        p.setShader(null);p.setColor(color);p.setStrokeWidth(w);p.setStyle(Paint.Style.STROKE);c.drawCircle(0,0,r,p);
-    }
-
-    // Only the hands and the elapsed arc move. Keep the 100 etched ticks and labels off the hot path.
-    private Bitmap plate(boolean decimal,int px) {
-        int which=decimal ? 0 : 1;
-        Bitmap cached=plates[which];
-        if (cached!=null && cached.getWidth()==px) return cached;
-        Bitmap b = Bitmap.createBitmap(px,px,Bitmap.Config.ARGB_8888);
-        Canvas c=new Canvas(b); c.translate(px*.5f,px*.5f); c.scale(px/400f,px/400f);
-        int theme=decimal ? GOLD : MINT;
-        dot(c,0,2,197,0xff08151f);
-        p.setShader(new RadialGradient(-32,-58,245,new int[]{0xff173744,0xff122a36,0xff0c202c},null,Shader.TileMode.CLAMP));
-        c.drawCircle(0,0,189,p); p.setShader(null);
-        ring(c,195,1.5f,0xff28404b);
-        ring(c,187,1,0xff233c47);
-        int n=decimal?100:60, group=decimal?10:5, count=decimal?10:12;
-        for(int i=0;i<n;i++) {
-            boolean major=i%group==0, middle=decimal && i%10==5;
-            c.save();c.rotate(i*360f/n);
-            line(c,0,-177,0,major?-161:middle?-166:-171,major?3.4f:middle?2.35f:1.55f,
-                major?theme:middle?0xff8199a2:0xff536f7d);
-            c.restore();
-        }
-        for(int i=0;i<count;i++) {
-            double a=2*Math.PI*i/count;
-            float x=(float)Math.sin(a),y=-(float)Math.cos(a);
-            String h=decimal?(tenHours?Integer.toString(i):DECADES[i]):Integer.toString(i==0?12:i);
-            label(c,h,x*141,y*141,decimal?24:26,WHITE,MED,0);
-        }
-        ring(c,114,.9f,0xff2b4854);
-        for(int i=0;i<count;i++) {
-            double a=2*Math.PI*i/count;
-            float x=(float)Math.sin(a),y=-(float)Math.cos(a);
-            dot(c,x*114,y*114,1.95f,0xff557380);
-            // On a ten-hour dial all three hands share one scale.
-            if(decimal && tenHours)continue;
-            label(c,decimal?Integer.toString(i):Integer.toString(i*5),x*97,y*97,15.2f,
-                    decimal?0xff81cfc8:0xff9eb8c5,REG,0);
-        }
-        plates[which]=b;
-        return b;
-    }
-    private void dial(Canvas c, DecimalTime t, boolean decimal,float x,float y,float diameter) {
-        int px=Math.max(16,Math.min(1900,Math.round(diameter)));
-        Bitmap b=plate(decimal,px);
-        rect.set(x-diameter*.5f,y-diameter*.5f,x+diameter*.5f,y+diameter*.5f);
-        c.drawBitmap(b,null,rect,image);
-        c.save();c.translate(x,y);c.scale(diameter/400,diameter/400);
-        int theme=decimal?GOLD:MINT;
-        rect.set(-191,-191,191,191);
-        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3.4f);p.setColor(theme);p.setStrokeCap(Paint.Cap.ROUND);
-        c.drawArc(rect,-90,360*(float)t.dayFraction,false,p);
-        for(int hand=0; hand<3;hand++) {
-            double turn=t.handTurns(decimal,hand);
-            if(!sweep && hand==2) {
-                int div=decimal?10:60;
-                turn=Math.floor(turn*div+1e-8)/div;
-            }
-            c.save(); c.rotate((float)(360*turn));
-            if(hand==0) {
-                line(c,1,12,1,-77,14,0x50000910);line(c,0,9,0,-78,10.6f,theme);
-            } else if(hand==1) {
-                line(c,1,12,1,-123,9,0x63000910);line(c,0,10,0,-124,6,WHITE);
-            } else {
-                int accent=decimal?MINT:GOLD;
-                line(c,0,29,0,-161,2.4f,accent);dot(c,0,29,4.2f,accent);
-            }
-            c.restore();
-        }
-        dot(c,0,0,9,0xff06141d);dot(c,0,0,6.6f,theme);dot(c,0,0,2.7f,0xff102630);
-        c.restore();
-    }
-
     private void digital(Canvas c,String s,float x,float y,float w,float h,boolean decimal) {
         // Fixed character cells prevent shifts when a digit changes.
         int digits=s.length()-2;
@@ -186,7 +108,7 @@ final class ClockCanvas extends View {
         label(c,titleText,cx,top+header*.5f,title,decimal?GOLD:MINT,MED,.16f);
         top+=header+gap;
         if(analog) {
-            dial(c,t,decimal,cx,top+face*.5f,face);
+            renderer.draw(c,t,decimal,cx,top+face*.5f,face,sweep);
             top+=face+gap;
         }
         if(digits)digital(c,decimal?dec:regular,cx,top+digitalH*.5f,w*.96f,digitalH,decimal);
